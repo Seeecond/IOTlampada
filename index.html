@@ -3,91 +3,87 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Controle de Luz</title>
+  <title>Controle IoT</title>
   <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
   <style>
     body {
       font-family: 'Segoe UI', sans-serif;
+      background: linear-gradient(135deg, #1976d2, #00bcd4);
+      height: 100vh;
       display: flex;
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      height: 100vh;
-      margin: 0;
-      background: linear-gradient(135deg, #2e7dff, #4dd0e1);
       color: white;
       text-align: center;
     }
-    h1 {
-      margin-bottom: 30px;
-      text-shadow: 1px 1px 4px rgba(0,0,0,0.3);
+    h1 { margin-bottom: 10px; }
+    .sensor {
+      font-size: 1.2rem;
+      margin: 10px 0 20px;
     }
     .btn {
-      border: none;
-      border-radius: 50px;
-      padding: 15px 40px;
+      padding: 12px 30px;
       margin: 10px;
+      border: none;
+      border-radius: 30px;
       font-size: 1.1rem;
       font-weight: bold;
       cursor: pointer;
       color: white;
-      transition: all 0.25s;
-      box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+      transition: 0.2s;
+      box-shadow: 0 4px 10px rgba(0,0,0,0.2);
     }
-    .btn:hover {
-      transform: scale(1.05);
-    }
-    .on {
-      background: #4caf50;
-    }
-    .off {
-      background: #e53935;
-    }
-    #status {
-      margin-top: 30px;
-      font-size: 0.95rem;
-      opacity: 0.9;
-    }
+    .on { background: #4caf50; }
+    .off { background: #e53935; }
+    .btn:hover { transform: scale(1.05); }
+    #status { margin-top: 20px; font-size: 0.9rem; opacity: 0.9; }
   </style>
 </head>
 <body>
-  <h1>💡 Controle de Luz SENAI</h1>
+  <h1>💡 Controle IoT</h1>
+  <div class="sensor">
+    🌡️ <span id="temp">--</span> °C   💧 <span id="umid">--</span> %
+  </div>
   <div>
-    <button id="ligar" class="btn on">Ligar</button>
-    <button id="desligar" class="btn off">Desligar</button>
+    <button class="btn on" id="ligar">Ligar</button>
+    <button class="btn off" id="desligar">Desligar</button>
   </div>
   <p id="status">Conectando ao servidor MQTT...</p>
 
   <script>
-    // --- CONFIGURAÇÃO DO BROKER MQTT ---
-    const broker = 'wss://broker.emqx.io:8084/mqtt'; // WebSocket seguro (TLS)
-    const topic  = 'casasenaimesa7/rele';
-    const clientId = 'web_' + Math.random().toString(16).substring(2);
+    const broker = 'wss://broker.emqx.io:8084/mqtt';
+    const topicRele = 'casasenaicasa7/rele';
+    const topicTemp = 'casasenai/temperatura';
+    const clientId = 'web_' + Math.random().toString(16).substr(2, 8);
+    const client = mqtt.connect(broker, { clientId, connectTimeout: 4000 });
 
-    // --- CONEXÃO MQTT ---
-    const client = mqtt.connect(broker, { clientId, connectTimeout: 5000 });
+    const temp = document.getElementById('temp');
+    const umid = document.getElementById('umid');
     const status = document.getElementById('status');
 
     client.on('connect', () => {
-      status.textContent = '✅ Conectado ao servidor MQTT!';
+      status.textContent = '✅ Conectado ao broker MQTT';
+      client.subscribe(topicTemp);
     });
 
-    client.on('reconnect', () => {
-      status.textContent = '🔄 Reconectando...';
+    client.on('message', (topic, payload) => {
+      if (topic === topicTemp) {
+        try {
+          const dados = JSON.parse(payload.toString());
+          temp.textContent = dados.temp.toFixed(1);
+          umid.textContent = dados.umid.toFixed(1);
+        } catch {
+          console.warn('Erro ao interpretar JSON');
+        }
+      }
     });
 
-    client.on('error', (err) => {
-      status.textContent = '❌ Erro de conexão: ' + err.message;
-    });
+    client.on('reconnect', () => status.textContent = '🔄 Reconectando...');
+    client.on('error', err => status.textContent = '❌ Erro: ' + err.message);
 
-    // --- FUNÇÕES DE CONTROLE ---
-    function publicar(valor) {
-      client.publish(topic, valor);
-      status.textContent = '📤 Enviado: "' + valor + '"';
-    }
-
-    document.getElementById('ligar').onclick   = () => publicar('on');
-    document.getElementById('desligar').onclick = () => publicar('off');
+    document.getElementById('ligar').onclick = () => client.publish(topicRele, 'on');
+    document.getElementById('desligar').onclick = () => client.publish(topicRele, 'off');
   </script>
 </body>
 </html>
